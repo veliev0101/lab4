@@ -1,40 +1,60 @@
 classdef ClassSig < handle
-    properties (SetAccess = private) % Переменные из параметров
-        % Нужно ли выполнять формирование сигнала и выполнять его обработку
-        % при приёме
-            isTransparent;
-        % Переменная управления языком вывода информации для пользователя
-            LogLanguage;
+    properties (SetAccess = private)
+        isTransparent;
+        sps;
+        rolloff;
+        span;
+        LogLanguage;
     end
-    properties (SetAccess = private) % Вычисляемые переменные
+    properties (SetAccess = private)
+        rrcTx;
+        rrcRx;
+        dlyTotal;   
     end
     methods
-        function obj = ClassSig(Params, LogLanguage) % Конструктор
-            % Выделим поля Params, необходимые для инициализации
-                Sig  = Params.Sig;
-            % Инициализация значений переменных из параметров
-                obj.isTransparent = Sig.isTransparent;
-            % Переменная LogLanguage
-                obj.LogLanguage = LogLanguage;
+        function obj = ClassSig(Params, LogLanguage)
+            Sig = Params.Sig;
+            obj.isTransparent = Sig.isTransparent;
+            obj.sps     = Sig.sps;
+            obj.rolloff = Sig.rolloff;
+            obj.span    = Sig.span;
+            obj.LogLanguage = LogLanguage;
+
+            if ~obj.isTransparent
+                obj.rrcTx = rcosdesign(obj.rolloff, obj.span, obj.sps, 'sqrt');
+                obj.rrcRx = obj.rrcTx;
+                obj.dlyTotal = numel(obj.rrcTx) - 1;  
+            end
         end
+        
         function OutData = StepTx(obj, InData)
             if obj.isTransparent
                 OutData = InData;
                 return
             end
+            x_up    = upsample(InData(:), obj.sps);
             
-            % Здесь должна быть процедура формирования сигнала
-            OutData = InData;
+            % Р”РћР‘РђР’Р›РЇР•Рњ РќРЈР›Р, С‡С‚РѕР±С‹ С„РёР»СЊС‚СЂ РЅРµ РѕР±СЂРµР·Р°Р» РєРѕРЅРµС† СЃРёРіРЅР°Р»Р°
+            x_pad = [x_up; zeros(obj.dlyTotal, 1)];
+            OutData = filter(obj.rrcTx, 1, x_pad);
         end
+
         function OutData = StepRx(obj, InData)
             if obj.isTransparent
                 OutData = InData;
                 return
             end
-            
-            % Здесь должна быть процедура, обратная поцедуре формирования
-            % сигнала
-            OutData = InData;
+
+            y = filter(obj.rrcRx, 1, InData(:));
+            startIdx = obj.dlyTotal + 1;
+
+            if startIdx > numel(y)
+                OutData = zeros(0, 1);
+                return
+            end
+
+            % Р’РѕР·РІСЂР°С‰Р°РµРј СЃРёРіРЅР°Р» РЅР° С‚Р°РєС‚РѕРІРѕР№ С‡Р°СЃС‚РѕС‚Рµ sps (Р±РµР· РґРµС†РёРјР°С†РёРё)
+            OutData = y(startIdx:end);
         end
     end
 end

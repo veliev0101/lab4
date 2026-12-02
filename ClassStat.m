@@ -1,37 +1,49 @@
 classdef ClassStat < handle
     properties (SetAccess = private)
-        % ѕараметры, используемые дл€ накоплени€ статистики
-            NumTrBits;   % количество переданных бит
-            NumTrFrames; % количество переданных кадров
-            NumErBits;   % количество ошибочных  бит
-            NumErFrames; % количество ошибочных  кадров
-        % ѕеременна€ управлени€ €зыком вывода информации дл€ пользовател€
-            LogLanguage;
+        NumTrBits;
+        NumTrFrames;
+        NumErBits;
+        NumErFrames;
+        LogLanguage;
     end
     methods
-        function obj = ClassStat(LogLanguage) %  онструктор
-            % »нициализаци€ значений переменных статистики
-                obj.NumTrBits   = 0;
-                obj.NumTrFrames = 0;
-                obj.NumErBits   = 0;
-                obj.NumErFrames = 0;
-            % ѕеременна€ LogLanguage
-                obj.LogLanguage = LogLanguage;
+        function obj = ClassStat(LogLanguage)
+            obj.NumTrBits   = 0;
+            obj.NumTrFrames = 0;
+            obj.NumErBits   = 0;
+            obj.NumErFrames = 0;
+            obj.LogLanguage = LogLanguage;
         end
         function Step(obj, Frame)
-            % ќбновление статистики
-                obj.NumTrBits   = obj.NumTrBits   + ...
-                    length(Frame.TxData);
+            % ≈сли длины не совпадают, кадр потер€н
+            if numel(Frame.TxData) ~= numel(Frame.RxData)
+                obj.NumTrBits   = obj.NumTrBits + numel(Frame.TxData);
                 obj.NumTrFrames = obj.NumTrFrames + 1;
-                Buf = sum(Frame.TxData ~= Frame.RxData);
-                obj.NumErBits   = obj.NumErBits   + Buf;
-                obj.NumErFrames = obj.NumErFrames + sign(Buf);
+                obj.NumErBits   = obj.NumErBits + numel(Frame.TxData);
+                obj.NumErFrames = obj.NumErFrames + 1;
+                return;
+            end
+
+            if isfield(Frame, 'EdgeBits') && Frame.EdgeBits > 0
+                idx = Frame.EdgeBits+1 : numel(Frame.TxData)-Frame.EdgeBits;
+                Tx = Frame.TxData(idx);
+                Rx = Frame.RxData(idx);
+            else
+                Tx = Frame.TxData;
+                Rx = Frame.RxData;
+            end
+
+            obj.NumTrBits   = obj.NumTrBits   + numel(Tx);
+            obj.NumTrFrames = obj.NumTrFrames + 1;
+            Buf = sum(Tx ~= Rx);
+            obj.NumErBits   = obj.NumErBits   + Buf;
+            obj.NumErFrames = obj.NumErFrames + sign(Buf);
         end
         function Reset(obj)
             obj.NumTrBits   = 0;
             obj.NumTrFrames = 0;
             obj.NumErBits   = 0;
             obj.NumErFrames = 0;
-        end            
+        end
     end
 end
